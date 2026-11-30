@@ -6,6 +6,7 @@ Built from the table in your screenshot: characters paired with their standard d
 
 - **Standard value** = the ordinary ASCII / Unicode code point: decimal, hex (`U+00XX`), and 8-bit binary.
 - **Luke value** = the standard value, with one substitution: **L = 0**, the anchor. The sign does not matter: **-L = 0** as a coordinate value.
+- **Reasoning behind the anchor, in Luke's notation:** `|b0&b1|` is the reasoning behind L = 0.
 - I applied the anchor to both `L` and `l` in the Luke column, because command names are normally lowercase (`kill` in Debian / PowerShell). The standard column keeps the true values (`L`=76, `l`=108) side by side, so the substitution is explicit and can be made case-sensitive later if you want.
 - **Lossy by design:** in Luke encoding, `0` at an L/l position means "anchor", but standard `0` is also NUL. So a Luke-encoded sequence cannot be decoded back uniquely unless the original positions of L/l are known or marked. Keep the character positions when decoding matters.
 - Encoding the *string* `-L` character by character gives `(45, 0)` — hyphen, then anchor. Evaluating `-L` as a *coordinate* in your formalization gives `0`. Both statements are kept separate in this mapping.
