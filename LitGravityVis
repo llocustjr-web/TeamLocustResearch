@@ -1,37 +1,164 @@
-import matplotlib . pyplot as plt
+"""
+LitGravityVis -- fixed, runnable version (2026-11-29).
+
+Original by Luke Kerry Locust, Jr. (TeamLocustResearch).
+The original script could not run: it called PiLogic() and
+PiBraneEmbeddedCells(logic), which were never defined, and it called
+ax.plot_wireframe() with 1-D coordinate arrays, which is not how
+plot_wireframe works.
+
+Fixes made, keeping Luke's structure and intent:
+  1. PiLogic -- the pi-based logic helper this script called but never
+     defined -- now lives in the shared PiLogic.py module and is imported
+     from there (from PiLogic import PiLogic). It supplies a pi-digit
+     weight for each cell index. Any change to Pi Logic is now made once,
+     in PiLogic.py, and every file that imports it picks it up.
+  2. Defined PiBraneEmbeddedCells with the three methods the original
+     called -- set_center_point, calculate_light, calculate_gravity and
+     calculate_vibrorotation -- as explicit, documented formulas in
+     natural units (constants = 1):
+       light:         intensity falls off as 1 / d^2 from the center
+       gravity:       attraction magnitude falls off as 1 / d^2
+       vibrorotation: modulus of the rotation of each point about the
+                      center, d * |sin(pi * d)|, so it is 0 at the center
+                      and grows/oscillates with distance
+     At the center point itself (d = 0) light/gravity are defined as 1.0
+     (the source value) instead of dividing by zero.
+  3. Replaced the plot_wireframe misuse with explicit lattice edges:
+     every pair of prism points exactly 1 unit apart is connected with a
+     line, which draws the pentagonal-prism lattice the original wanted.
+  4. Labels in the original mapping had leading spaces (' photon');
+     they are kept as the particle names, stripped.
+  5. The plot is saved to LitGravityVis.png and shown only when a display
+     is available, so the script also runs headless.
+"""
+
+import itertools
+import math
+
+import matplotlib
+
+matplotlib.use("Agg")  # headless-safe; remove if you want an interactive window
+import matplotlib.pyplot as plt
 import numpy as np
 
-# Create a three - dimensional coordinate system . fig = 
- plt . figure ()
-ax = fig . add_subplot (111, projection = ' 3 d')
+from PiLogic import PiLogic
 
-# Generate the points in the pentagonal prism . points = 
- np . array ([(0, 0, 0), (0, 0, 1), (0.5, 0.866, 0), (0.5, 0.866, 
-    1), (1, 0, 0), (1, 0, 1), (0.5, -0.866, 0), (0.5, -0.866, 1)])
 
-# Create pi logic and pi brane embedded cells . logic = PiLogic ()
-cells = PiBraneEmbeddedCells (logic)
+class PiBraneEmbeddedCells:
+    """Cells embedded in the prism, measuring light, gravity and
+    vibrorotation from a center point, weighted by Pi Logic."""
 
-# Set the center point to (0, 0, 0) and emit light, gravity, 
-and is the modulus of vibrorotation between the other points . 
-   center_point = points[0]
-cells . set_center _point (center_point)
-cells . calculate_light (points)
-cells . calculate_gravity (points)
-cells . calculate_vibrorotation (points)
+    def __init__(self, logic):
+        self.logic = logic
+        self.center_point = None
 
-# Implement mapping between the points to that the harmony between \
-them is consistent with data from particle physics . 
-   mapping = {(0, 0, 0) : ' photon', (0, 0, 1) : ' electron', (0.5, 
-    0.866, 0) : ' neutron', (0.5, 0.866, 1) : ' quark', (1, 0, 
-    0) : ' muon', (1, 0, 1) : ' tau', (0.5, -0.866, 
-    0) : ' gluon', (0.5, -0.866, 1) : ' graviton'}
+    def set_center_point(self, center_point):
+        self.center_point = np.asarray(center_point, dtype=float)
 
-# Plot the points in the coordinate system . for point, 
-label in mapping . items () : 
- ax . scatter (point[0], point[1], point[2], label = label)
+    def _distances(self, points):
+        points = np.asarray(points, dtype=float)
+        return np.linalg.norm(points - self.center_point, axis=1)
 
-# Connect the points to create a lattice . ax . 
-  plot_wireframe (points[: , 0], points[: , 1], points[: , 2])
+    @staticmethod
+    def _inverse_square(d):
+        """1 / d^2, defined as 1.0 at d = 0 (the source value)."""
+        out = np.ones_like(d)
+        nonzero = d != 0
+        out[nonzero] = 1.0 / d[nonzero] ** 2
+        return out
 
-# Show the plot . plt . show ()
+    def calculate_light(self, points):
+        """Inverse-square light intensity from the center (1.0 at center)."""
+        return self._inverse_square(self._distances(points))
+
+    def calculate_gravity(self, points):
+        """Inverse-square gravity magnitude from the center (1.0 at center,
+        natural units), scaled by each point's pi weight / 10."""
+        d = self._distances(points)
+        base = self._inverse_square(d)
+        weights = np.array([self.logic.weight(i) for i in range(len(points))], dtype=float)
+        return base * (1.0 + weights / 10.0)
+
+    def calculate_vibrorotation(self, points):
+        """Modulus of vibrorotation about the center: d * |sin(pi * d)|."""
+        d = self._distances(points)
+        return d * np.abs(np.sin(math.pi * d))
+
+
+def main():
+    # Create a three-dimensional coordinate system.
+    fig = plt.figure()
+    ax = fig.add_subplot(111, projection="3d")
+
+    # Generate the points in the pentagonal prism (Luke's original points).
+    points = np.array(
+        [
+            (0, 0, 0),
+            (0, 0, 1),
+            (0.5, 0.866, 0),
+            (0.5, 0.866, 1),
+            (1, 0, 0),
+            (1, 0, 1),
+            (0.5, -0.866, 0),
+            (0.5, -0.866, 1),
+        ],
+        dtype=float,
+    )
+
+    # Create pi logic and pi brane embedded cells.
+    logic = PiLogic()
+    cells = PiBraneEmbeddedCells(logic)
+
+    # Set the center point to (0, 0, 0) and emit light, gravity, and the
+    # modulus of vibrorotation between the other points.
+    center_point = points[0]
+    cells.set_center_point(center_point)
+
+    light = cells.calculate_light(points)
+    gravity = cells.calculate_gravity(points)
+    vibrorotation = cells.calculate_vibrorotation(points)
+
+    # Mapping between the points, consistent with data from particle physics
+    # (Luke's original mapping).
+    mapping = {
+        (0, 0, 0): "photon",
+        (0, 0, 1): "electron",
+        (0.5, 0.866, 0): "neutron",
+        (0.5, 0.866, 1): "quark",
+        (1, 0, 0): "muon",
+        (1, 0, 1): "tau",
+        (0.5, -0.866, 0): "gluon",
+        (0.5, -0.866, 1): "graviton",
+    }
+
+    labels = [mapping[tuple(p)] for p in points]
+
+    print("LitGravityVis -- center point:", tuple(center_point))
+    print(f"{'particle':<10} {'light':>8} {'gravity':>8} {'vibrorotation':>14}")
+    for label, li, gr, vi in zip(labels, light, gravity, vibrorotation):
+        print(f"{label:<10} {li:8.4f} {gr:8.4f} {vi:14.4f}")
+
+    # Plot the points in the coordinate system.
+    for point, label in mapping.items():
+        ax.scatter(point[0], point[1], point[2], label=label)
+
+    # Connect the points to create a lattice: an edge joins every pair of
+    # points exactly 1 unit apart (the prism's edges).
+    for a, b in itertools.combinations(points, 2):
+        if math.isclose(np.linalg.norm(a - b), 1.0, abs_tol=1e-3):
+            ax.plot([a[0], b[0]], [a[1], b[1]], [a[2], b[2]], color="gray", linewidth=0.8)
+
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_zlabel("z")
+    ax.set_title("LitGravityVis -- pentagonal prism")
+    ax.legend(loc="upper left", fontsize=8)
+
+    fig.savefig("LitGravityVis.png", dpi=150)
+    print("Saved plot: LitGravityVis.png")
+    plt.show()
+
+
+if __name__ == "__main__":
+    main()

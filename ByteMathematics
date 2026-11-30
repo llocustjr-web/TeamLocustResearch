@@ -1,8 +1,57 @@
-import tkinter as tk
-import math
-import heapq
+"""
+ByteMathematics -- updated version, pointed at the shared PiLogic module
+(2026-11-29).
 
+Original by Luke Kerry Locust, Jr. (TeamLocustResearch).
+The file in the repo is 124 lines (4,298 bytes): a Huffman-coding section
+(Node, huffman_encoding_inverted_math, traverse_tree, compress) and a
+PiCalculatorGUI class. It contains no pi-digit code of its own.
+
+The one pi connection in the original is also its breaking bug: the GUI's
+"Calculate Pi" button is wired with command=self.calculate_pi, but no
+calculate_pi method was ever defined, and the file ends inside
+PiCalculatorGUI.__init__ with no mainloop -- so the GUI could not even
+be constructed (AttributeError on the button line).
+
+What this update does:
+  1. Implements PiCalculatorGUI.calculate_pi() using the shared Pi Logic
+     module -- from PiLogic import calculate_pi -- so ByteMathematics now
+     calculates pi the same way CubitBraneFieldsnumbers.py does, from the
+     one PiLogic.py definition. The rowofM entry is read as the number of
+     Pi Logic series terms (a positive whole number); an invalid entry
+     shows an instruction in the result label instead of crashing.
+     Luke's equation label, "Pi = sqrt(6 * (rowofM - 1))", is kept on the
+     GUI exactly as he wrote it.
+  2. The three math-system radio buttons (Standard Math, Binary (Mirror)
+     Math, Inverse Math and Mirrors) are kept, but they do not change the
+     calculation yet: those systems are not defined anywhere in the repo,
+     so rather than invent them, calculate_pi notes the selected system
+     in the result text and always uses the shared Pi Logic series.
+  3. Adds the missing entry point: if __name__ == "__main__": the GUI is
+     created and mainloop() runs.
+  4. The Huffman section is Luke's original code, with one crash fixed:
+     his heap entries were (frequency, Node) tuples, so whenever two
+     frequencies tied -- which happens on most inputs, including during
+     the merge steps -- Python tried to compare Node objects and raised
+     TypeError. A tie-breaker sequence number is now the middle element
+     of each heap tuple, (frequency, seq, Node). The algorithm, the codes
+     it builds for non-tie inputs, and compress() are otherwise his,
+     unchanged.
+
+Correction note: an earlier summary of this file (used in the SciRS2
+mapping) described binary-arithmetic and pi-digit functions
+(binary_to_int, decimal_to_pi_binary, invert_math, decompress, a long pi
+literal) that are NOT in this file. That description was wrong; this
+header and the corrected mapping reflect the file as it actually is.
+"""
+
+import heapq
+import math
+import tkinter as tk
 from collections import Counter
+
+from PiLogic import calculate_pi as pi_logic_calculate_pi
+
 
 class Node:
     def __init__(self, data=None):
@@ -10,29 +59,36 @@ class Node:
         self.left = None
         self.right = None
 
+
 def huffman_encoding_inverted_math(data):
     # Count the frequency of each character in the data
     freq_dict = dict(Counter(data))
     freq_list = [(char, freq) for char, freq in freq_dict.items()]
 
-    # Construct a priority queue of nodes, sorted by frequency
+    # Construct a priority queue of nodes, sorted by frequency.
+    # The middle element is a tie-breaker sequence number: without it,
+    # equal frequencies make heapq compare Node objects, which raises
+    # TypeError (Luke's original (freq, Node) tuples crashed on ties).
     nodes = []
+    seq = 0
     for item in freq_list:
-        nodes.append((item[1], Node(item[0])))
+        nodes.append((item[1], seq, Node(item[0])))
+        seq += 1
     heapq.heapify(nodes)
 
     # Combine nodes with the smallest frequency until only one node remains
     while len(nodes) > 1:
         left_node = heapq.heappop(nodes)
         right_node = heapq.heappop(nodes)
-        combined_node = Node(left_node[1].data + right_node[1].data)
-        combined_node.left = left_node[1]
-        combined_node.right = right_node[1]
-        heapq.heappush(nodes, (left_node[0] + right_node[0], combined_node))
+        combined_node = Node(left_node[2].data + right_node[2].data)
+        combined_node.left = left_node[2]
+        combined_node.right = right_node[2]
+        heapq.heappush(nodes, (left_node[0] + right_node[0], seq, combined_node))
+        seq += 1
 
     # Traverse the tree to generate codes for each character
     codes = {}
-    root = nodes[0][1]
+    root = nodes[0][2]
     traverse_tree(root, "", codes)
 
     # Encode the data using the generated codes and Inverted Math
@@ -43,6 +99,7 @@ def huffman_encoding_inverted_math(data):
 
     return compressed_data, codes
 
+
 def traverse_tree(node, code, codes):
     if node is None:
         return
@@ -50,6 +107,7 @@ def traverse_tree(node, code, codes):
         codes[node.data] = code
     traverse_tree(node.left, code + "0", codes)
     traverse_tree(node.right, code + "1", codes)
+
 
 def compress(data):
     # Break data into individual bytes
@@ -82,6 +140,7 @@ def compress(data):
             compressed_number = "1" + compressed_number
         reduced_sum = reduced_sum // 2
     return compressed_number
+
 
 class PiCalculatorGUI(tk.Tk):
     def __init__(self):
@@ -122,3 +181,29 @@ class PiCalculatorGUI(tk.Tk):
         # Create the result label
         self.result_label = tk.Label(self, text="", font=("Arial", 16))
         self.result_label.pack(pady=10)
+
+    def calculate_pi(self):
+        """Calculate pi with the shared Pi Logic module (PiLogic.py).
+
+        The rowofM entry gives the number of Pi Logic series terms.
+        The selected math system is reported in the result; all systems
+        currently use the same shared Pi Logic series, because the
+        Binary (Mirror) and Inverse systems are not defined in the repo.
+        """
+        try:
+            terms = int(self.rowofM_entry.get())
+            if terms <= 0:
+                raise ValueError
+        except ValueError:
+            self.result_label.config(
+                text="Enter a positive whole number of terms in rowofM"
+            )
+            return
+        value = pi_logic_calculate_pi(terms)
+        system = self.math_system_var.get()
+        self.result_label.config(text=f"Pi = {value}  ({system}, {terms} terms)")
+
+
+if __name__ == "__main__":
+    app = PiCalculatorGUI()
+    app.mainloop()
