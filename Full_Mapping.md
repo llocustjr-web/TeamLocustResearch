@@ -162,3 +162,18 @@ E_Luke(c) = ord(c)       otherwise
 E_Luke(KILL) = (75, 73, 0, 0)
 E_Luke(kill) = (107, 105, 0, 0)
 ```
+
+## Ket notation and the prime — lithium-ion current
+
+Added at Luke's request, **without the L = 0 anchor**: in this section the letters carry their standard values.
+
+```text
+|l> = |108>        |i> = |105>        |L> = |76>        |I> = |73>
+|li>  = |l> ⊗ |i> = |108, 105>
+
+|li'> = Û_Li(Q) |li>     the prime = the state after lithium-ion current has passed
+Q = I · t                charge passed (current × time)
+N = Q / e                number of Li+ ions transported, each carrying one e
+```
+
+The prime is defined by the lithium-ion current alone; the anchor rule is not applied in this section.
